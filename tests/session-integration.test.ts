@@ -11,6 +11,7 @@ import JSZip from 'jszip';
 import sharp from 'sharp';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { get as httpGet } from 'node:http';
 
 const repo = process.cwd(), exec = promisify(execFile);
 const loader = pathToFileURL(path.join(repo,'node_modules/tsx/dist/loader.mjs')).href;
@@ -38,7 +39,10 @@ beforeAll(async()=>{
   await fs.writeFile(workerFile,`let input='';for await(const chunk of process.stdin)input+=chunk;const r=JSON.parse(input);process.stdout.write(JSON.stringify({summary:'Fixture worker edited the requested body.',operations:[{slideId:r.job.slideId,locale:r.job.locale,objectId:r.job.slideId+':body',expectedRevision:r.revision,kind:'text',value:'Applied by the local fixture worker.',authorize:[]}]}));`);
   const config = path.join(sandbox,'agent.json');
   await fs.writeFile(config,data({command:process.execPath,args:[workerFile],autoApply:true}));
-  child=spawn(process.execPath,['--import',loader,path.join(repo,'src/cli/index.ts'),'session','--project','demo','--agent-config',config],{cwd:sandbox,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  // The default local-only Studio must work without OS interface discovery.
+  const noInterfaces=path.join(sandbox,'no-interface-discovery.cjs');
+  await fs.writeFile(noInterfaces,`require('node:os').networkInterfaces=()=>{throw new Error('interface enumeration unavailable')};require('node:module').syncBuiltinESMExports();`);
+  child=spawn(process.execPath,['--require',noInterfaces,'--import',loader,path.join(repo,'src/cli/index.ts'),'session','--project','demo','--agent-config',config],{cwd:sandbox,windowsHide:true,stdio:['ignore','pipe','pipe']});
   const info = await new Promise<any>((resolve,reject)=>{
     let output='',errors='';const timer=setTimeout(()=>reject(new Error('Session startup timed out: '+errors)),20000);
     child.stderr!.on('data',chunk=>{errors+=chunk;});
@@ -56,6 +60,17 @@ beforeAll(async()=>{
 afterAll(async()=>{
   if(child&&!child.killed){child.kill();await new Promise<void>(resolve=>{child.once('exit',()=>resolve());setTimeout(resolve,1000);});}
   if(sandbox)await fs.rm(sandbox,{recursive:true,force:true});
+});
+
+test('serves the numeric loopback binding without interface discovery and rejects unrelated hostnames', async () => {
+  const local=await fetch(base);
+  expect(local.status).toBe(200);
+  const status=await new Promise<number|undefined>((resolve,reject)=>{
+    httpGet(base,{headers:{Host:'unrelated.invalid'}},response=>{
+      response.resume();resolve(response.statusCode);
+    }).on('error',reject);
+  });
+  expect(status).toBe(403);
 });
 
 test('serves a bundled editor and authenticated native-object scenes',async()=>{
