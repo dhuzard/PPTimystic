@@ -22,6 +22,7 @@ input[type=color]{height:36px;padding:4px;cursor:pointer}
 .rd-header-actions{display:flex;align-items:flex-start;gap:10px;flex-shrink:0}
 .rd-verdict{display:inline-block;padding:9px 12px;border:1px solid #e4bbaa;background:#fff1ed;border-radius:8px;font-size:12px;color:#842d2b}
 .rd-verdict.rd-approved-state{border-color:#a2c5ad;background:#edf7ef;color:#186541}
+.rd-verdict.rd-optional-state{border-color:#b9c3cf;background:#f1f4f7;color:#364352}
 .rd-content{padding:24px 30px 36px;overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:24px}
 .rd-section{border-top:1px solid #dce4df;padding-top:22px}
 .rd-section h2,.rd-intro h2,.rd-signoff h2,.rd-override h2,.rd-alert h2,.rd-approved h2{font-size:18px;line-height:1.35;margin-bottom:12px}

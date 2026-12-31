@@ -30,7 +30,7 @@ async function request(url:string,body?:unknown):Promise<any>{
     body:body===undefined?undefined:JSON.stringify(body)});
   const data=await r.json();if(!r.ok)throw new Error(data.error??'Goal interview failed.');return data;
 }
-export async function openBriefStudio(options:{owner:boolean;notice:(message:string,isError?:boolean)=>void;onApproved?:()=>void}){
+export async function openBriefStudio(options:{owner:boolean;notice:(message:string,isError?:boolean)=>void;onGateChanged?:()=>Promise<void>}){
   const dialog=document.createElement('dialog');dialog.className='readiness-dialog';
   document.body.append(dialog);dialog.showModal();
   let response:BriefResponse;
@@ -43,13 +43,16 @@ export async function openBriefStudio(options:{owner:boolean;notice:(message:str
       (options.owner?'':'disabled')+'>'+html(brief?.[part.key]?.[field.id]??'')+'</textarea></label>').join('')+
       '</div></section>').join('');
     const status=response.status;
+    const badge=!status.required ? {label:'Brief not required',style:'rd-optional-state'}
+      : status.approved ? {label:'Goal approved',style:'rd-approved-state'}
+      : {label:'Draft — not approved',style:''};
     dialog.innerHTML='<div class="rd-shell"><header class="rd-header"><div>'+
       '<small>PPTimystic · presentation goal</small><h1>Brief and audience</h1>'+
       '<p>The objective determines how every source is read, how slides are evaluated and what an expert will expect.</p></div>'+
-      '<div class="rd-header-actions"><strong class="rd-verdict '+(status.approved?'rd-approved-state':'')+'">'+
-      (status.approved?'Goal approved':'Draft — not approved')+'</strong><button type="button" data-brief-close>Close ×</button></div></header>'+
-      '<div class="rd-content">'+(!status.approved&&status.errors.length?
-        '<section class="rd-alert"><h2>Before scientific review</h2><ul>'+
+      '<div class="rd-header-actions"><strong class="rd-verdict '+badge.style+'">'+
+      badge.label+'</strong><button type="button" data-brief-close>Close ×</button></div></header>'+
+      '<div class="rd-content">'+(status.required&&!status.approved&&status.errors.length?
+        '<section class="rd-alert"><h2>Before approving the brief</h2><ul>'+
         status.errors.slice(0,15).map(x=>'<li>'+html(x)+'</li>').join('')+'</ul></section>':'')+
       '<form id="brief-form">'+editor+
       '<section class="rd-section"><h2>Setting and accessibility</h2><div class="kb-brief-grid">'+
@@ -62,9 +65,12 @@ export async function openBriefStudio(options:{owner:boolean;notice:(message:str
       '<label>Other wishes<textarea name="further_wishes" rows="2" maxlength="4000" '+(options.owner?'':'disabled')+'>'+
       html(brief?.further_wishes??'')+'</textarea></label></div></section>'+
       (options.owner?'<section class="kb-actions"><button type="submit">Save draft answers</button>'+
-        '<button type="button" class="primary" data-brief-approve>Approve this goal and audience</button></section>':
+        '<button type="button" class="primary" data-brief-approve>'+
+        (status.required?'Approve this goal and audience':'Record optional brief approval')+'</button></section>':
         '<p>Only the session owner can change and approve the presentation goal.</p>')+
-      '</form></div><footer class="rd-footer"><span>Approval is invalidated by changes. Evidence agents must work against the approved brief.</span>'+
+      '</form></div><footer class="rd-footer"><span>'+(status.required
+        ? 'Approving the goal confirms the framing only. Scientific review and final presenter sign-off are separate. Saving edits requires fresh brief approval.'
+        : 'This project can proceed without a brief. You can still save optional answers.')+'</span>'+
       '<button type="button" data-brief-refresh>Refresh</button></footer></div>';
   };
   const collect=()=>{
@@ -80,10 +86,13 @@ export async function openBriefStudio(options:{owner:boolean;notice:(message:str
   };
   const save=async()=>{
     const data=await request('/api/brief/save',collect());
-    await load();render();return data;
+    const wasApproved=response.status.required && response.status.approved;
+    await load();render();
+    if(wasApproved && !response.status.approved)await options.onGateChanged?.();
+    return data;
   };
   dialog.addEventListener('submit',event=>{
-    event.preventDefault();void save().then(()=>options.notice('Your presentation goal was saved as a draft. Explicitly approve it when complete.'))
+    event.preventDefault();void save().then(()=>options.notice(response.status.required?'Your presentation goal was saved as a draft. Explicitly approve it when complete.':'Optional brief saved. No approval is required.'))
       .catch(e=>options.notice(e.message,true));
   });
   dialog.addEventListener('click',event=>{
@@ -98,9 +107,10 @@ export async function openBriefStudio(options:{owner:boolean;notice:(message:str
           const result=await request('/api/brief/approve',{});
           response.status=result.status;
           render();
-          if(result.status.approved){
+          if(!result.status.required)options.notice('Optional brief approval recorded. No brief is required for this project.');
+          else if(result.status.approved){
             options.notice('Goal approved. Open Sources & evidence to analyze your papers against this objective.');
-            options.onApproved?.();
+            await options.onGateChanged?.();
           }else options.notice('Approval blocked: complete the missing fields.',true);
         }catch(e){options.notice(e instanceof Error?e.message:String(e),true);}
       })();
