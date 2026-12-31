@@ -79,7 +79,11 @@ export async function startSession(options: SessionOptions) {
     css = await fs.readFile(path.join(directory, 'client.css'));
   } catch (error) { await releaseLease(); throw error; }
   const allowedHosts = new Set(['localhost','127.0.0.1','[::1]',host]);
-  for (const addresses of Object.values(os.networkInterfaces())) for (const address of addresses ?? []) allowedHosts.add(address.family === 'IPv6' ? `[${address.address}]` : address.address);
+  // Loopback-only sessions do not need LAN aliases. Some restricted hosts allow
+  // a loopback listener but do not permit enumerating network interfaces.
+  if (host !== '127.0.0.1' && host !== '::1') {
+    for (const addresses of Object.values(os.networkInterfaces())) for (const address of addresses ?? []) allowedHosts.add(address.family === 'IPv6' ? `[${address.address}]` : address.address);
+  }
   let evidenceJob: {
     progress: import('../evidence/pipeline.js').PipelineProgress;
     abort: AbortController; startedAt: string;
