@@ -148,9 +148,10 @@ export async function startSession(options: SessionOptions) {
       const locale = url.searchParams.get('locale') ?? store.loaded.config.source_locale;
       if (request.method === 'GET' && url.pathname === '/api/state') { json(response, 200, await store.run(() => store.snapshot(actor, locale))); return; }
       if (request.method === 'GET' && url.pathname === '/api/brief') {
-        const {readCreatorBrief,creatorBriefStatus}=await import('../core/brief.js');
-        json(response,200,{brief:await readCreatorBrief(store.loaded.dir),
-          status:await creatorBriefStatus(store.loaded.dir,store.loaded.config)});return;
+        const {readCreatorBrief,blankBrief,checkCreatorBrief}=await import('../core/brief.js');
+        const raw=await readCreatorBrief(store.loaded.dir), config=store.loaded.config;
+        // Supply editable defaults without persisting them or granting approval.
+        json(response,200,{brief:raw===undefined?blankBrief(config):raw,status:checkCreatorBrief(raw,config)});return;
       }
       if (request.method === 'POST' && url.pathname === '/api/brief/save') {
         if(actor.role!=='owner')fail(403,'Only the presentation owner may modify the goal and audience.');
