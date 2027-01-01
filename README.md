@@ -10,6 +10,12 @@ PPTimistic is a local-first Node.js toolkit for building reproducible presentati
 
 *The local studio edits slide objects and enables collaborative review.*
 
+### Open an existing presentation without typing commands
+
+After one-time setup (Node.js 22.13+ on the desktop PATH and `npm ci` in this installation), double-click **Open Studio.cmd** on Windows or **Open Studio.command** on macOS. On a Linux graphical desktop, run **Open Studio.sh** from the file manager (requires Zenity, xdg-open and an executable-file association). Choose the existing `project.yaml` in `projects/<project-name>/`. Your browser opens the same local authenticated Studio as the CLI; no API key or agent is needed. Treat that browser tab as private.
+
+Keep the small launcher dialog open while editing. Save in Studio, then click **Stop Studio** (Windows: **OK**); dismissing the dialog also stops this session. Closing the browser tab alone does not stop it. To resume, launch again and choose the same file. This entry opens existing projects only; it does not create, approve or export a presentation.
+
 ## Start here — a real presentation
 
 **Requirement:** Node.js 22.13+ and npm. You may [create a repository from this GitHub template](https://github.com/new?template_name=PPTimystic&template_owner=dhuzard), or clone the [PPTimystic source](https://github.com/dhuzard/PPTimystic).
