@@ -8,11 +8,11 @@ PPTimistic est un outil local, utilisable avec un agent de programmation ou un t
 
 ![Studio collaboratif PPTimistic](docs/studio-preview.png)
 
-### Rouvrir une présentation sans saisir de commande
+### Créer ou rouvrir une présentation sans saisir de commande
 
-Après l’installation initiale (Node.js 22.13+ accessible depuis le bureau et `npm ci` dans le dossier du logiciel), double-cliquez sur **Open Studio.cmd** sous Windows, ou **Open Studio.command** sous macOS. Sous Linux, exécutez **Open Studio.sh** depuis un gestionnaire de fichiers configuré pour lancer les scripts ; Zenity et xdg-open sont nécessaires. Choisissez le fichier `project.yaml` dans `projects/<nom-du-projet>/`. Le Studio local s’ouvre dans votre navigateur, sans clé API ni agent. Gardez cet onglet privé.
+Après l’installation initiale (Node.js 22.13+ accessible depuis le bureau et `npm ci` dans le dossier du logiciel), double-cliquez sur **Open Studio.cmd** sous Windows, ou **Open Studio.command** sous macOS. Sous Linux, exécutez **Open Studio.sh** depuis un gestionnaire de fichiers configuré pour lancer les scripts ; Zenity et xdg-open sont nécessaires. Choisissez **New presentation** et donnez un titre, ou **Open presentation** et sélectionnez le fichier `projects/<nom-du-projet>/project.yaml`. Sous Windows, choisissez **Oui** pour créer ou **Non** pour ouvrir. Le Studio local s’ouvre dans votre navigateur, sans clé API ni agent. Gardez cet onglet privé.
 
-Gardez le dialogue du lanceur ouvert. Enregistrez vos modifications dans Studio avant de cliquer sur **Stop Studio** (**OK** sous Windows). Fermer le dialogue arrête aussi cette session ; fermer seulement l’onglet ne l’arrête pas. Relancez le même fichier pour reprendre. Ce lanceur n’effectue ni création de projet, ni approbation, ni export.
+Gardez le dialogue du lanceur ouvert. Enregistrez vos modifications dans Studio avant de cliquer sur **Stop Studio** (**OK** sous Windows). Fermer le dialogue arrête aussi cette session ; fermer seulement l’onglet ne l’arrête pas. Relancez le même fichier pour reprendre. Chaque nouveau projet utilise les langues et le thème par défaut et dispose de son propre dossier, même si vous réutilisez un titre. Les diapositives de départ sont des exemples fictifs. Commencez par **Goal & audience** : le brief est un brouillon ; la livraison finale exige toujours une revue scientifique et la validation du présentateur.
 
 ## Démarrer une véritable présentation
 
