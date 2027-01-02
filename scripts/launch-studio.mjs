@@ -28,6 +28,24 @@ function ps(script, options) {
   return command('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command',
     "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " + script], options);
 }
+const newAction = 'New presentation', openAction = 'Open presentation';
+async function chooseAction(signal) {
+  if (process.platform === 'win32') return ps(
+    "Add-Type -AssemblyName System.Windows.Forms; $r=[Windows.Forms.MessageBox]::Show('Create a new presentation? Yes: New. No: Open existing.','PPTimystic Studio','YesNoCancel','Question'); if ($r -eq 'Yes') { 'New presentation' } elseif ($r -eq 'No') { 'Open presentation' }",
+    { signal });
+  if (process.platform === 'darwin') return command('osascript', ['-e',
+    'try\nreturn button returned of (display dialog "What would you like to do?" with title "PPTimystic Studio" buttons {"Cancel","New presentation","Open presentation"} default button 3 cancel button 1)\non error number -128\nreturn ""\nend try'], { signal });
+  return command('zenity', ['--list', '--radiolist', '--title=PPTimystic Studio', '--text=What would you like to do?',
+    '--column=Select', '--column=Action', '--print-column=2', 'TRUE', openAction, 'FALSE', newAction], { signal, cancel: true });
+}
+async function askTitle(signal) {
+  if (process.platform === 'win32') return ps(
+    "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.Interaction]::InputBox('Title for your new draft:','New presentation')",
+    { signal });
+  if (process.platform === 'darwin') return command('osascript', ['-e',
+    'try\nreturn text returned of (display dialog "Title for your new draft:" with title "New presentation" default answer "")\non error number -128\nreturn ""\nend try'], { signal });
+  return command('zenity', ['--entry', '--title=New presentation', '--text=Title for your new draft:'], { signal, cancel: true });
+}
 async function pick(signal) {
   if (process.platform === 'win32') return ps(
     "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.OpenFileDialog; $d.InitialDirectory=$env:STUDIO_PROJECTS; $d.Filter='Project manifest (project.yaml)|project.yaml'; if ($d.ShowDialog() -eq 'OK') { [Console]::WriteLine($d.FileName) }",
@@ -78,31 +96,63 @@ async function run(signal) {
   if (process.argv.length > 3) throw new Notice(invalid);
   const from = process.cwd(), arg = process.argv[2];
   process.chdir(root); // The existing Studio resolves its projects and themes from cwd.
-  const selected = arg ?? await pick(signal);
-  if (!selected || signal.aborted) return;
-  const project = await projectName(selected, from);
-  let startSession;
+  const action = arg === undefined ? await chooseAction(signal) : openAction;
+  if (!action || signal.aborted) return;
+  let project, title;
+  if (action === newAction) {
+    title = (await askTitle(signal)).trim();
+    if (!title || signal.aborted) return;
+    if ([...title].length > 160 || /[\u0000-\u001f\u007f]/u.test(title)) throw new Notice('Choose a single-line presentation title of at most 160 characters.');
+    // Never use the title as a path. Prefix also avoids Windows device names.
+    const short = title.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,48).replace(/^-+|-+$/g,'');
+    project = 'deck-' + (short || 'presentation');
+    try {
+      if (!(await fs.lstat(projects)).isDirectory() || path.relative(path.join(await fs.realpath(root),'projects'), await fs.realpath(projects)) !== '') throw new Error();
+    } catch { throw new Notice('Cannot create a draft: the projects folder must be an ordinary directory in this installation.'); }
+  } else if (action === openAction) {
+    const selected = arg ?? await pick(signal);
+    if (!selected || signal.aborted) return;
+    project = await projectName(selected, from);
+  } else { throw new Notice('Choose New presentation or Open presentation.'); }
+  let startSession, tsImport;
   try {
-    const { tsImport } = await import('tsx/esm/api');
+    ({ tsImport } = await import('tsx/esm/api'));
     ({ startSession } = await tsImport('../src/session/server.ts', import.meta.url));
   } catch { throw new Notice(setupText); }
   if (signal.aborted) return;
+  if (action === newAction) {
+    try {
+      const { createProject, availableName } = await tsImport('../src/core/projects.ts', import.meta.url);
+      const { readYaml } = await tsImport('../src/core/io.ts', import.meta.url);
+      const { projectSchema, themeSchema } = await tsImport('../src/core/model.ts', import.meta.url);
+      const config = projectSchema.parse({ ...await readYaml(path.join(root,'config/defaults.yaml')), title });
+      themeSchema.parse(await readYaml(path.join(root,'config/themes',config.theme + '.yaml')));
+      if (!['en-US','fr-FR'].includes(config.source_locale)) throw new Error('Unsupported starter language');
+      project = await availableName(project);
+      if (signal.aborted) return;
+      await createProject({name:project, title, source:config.source_locale, locales:config.output_locales, theme:config.theme, briefRequired:true});
+    } catch { throw new Notice('Could not create the draft. Check the installation defaults and projects folder. Existing projects are not overwritten.'); }
+  }
+  if (signal.aborted) return;
+  const location = 'projects/' + project + '/project.yaml';
+  const recovery = action === newAction ? ' Your draft was saved. Choose Open presentation and select ' + location + ' to resume.' : '';
   let session;
   try {
     session = await startSession({ project, host: '127.0.0.1', port: 0 });
   } catch (e) {
     throw new Notice(e?.message?.includes('already has an active session')
       ? 'This project already has an open Studio. Return to it or stop it before reopening.'
-      : 'Studio could not start. Check that the project files are valid and writable and that local connections are allowed.');
+      : 'Studio could not start. Check that the project files are valid and writable and that local connections are allowed.' + recovery);
   }
   try {
     if (signal.aborted) return;
     // Some desktop openers remain alive with the browser. Do not wait for them before showing Stop.
     const launched = openBrowser(session.url + '/#token=' + session.ownerToken);
-    const failed = launched.then(() => new Promise(() => {}), () => { throw new Notice('Could not open your default browser. Check the desktop browser association and try again.'); });
+    const failed = launched.then(() => new Promise(() => {}), () => { throw new Notice('Could not open your default browser. Check the desktop browser association and try again.' + recovery); });
     const dialog = new AbortController();
     try {
-      await Promise.race([failed, message(stopText, true, AbortSignal.any([signal, dialog.signal]))]);
+      const intro = action === newAction ? 'Draft saved: ' + location + '. Open Goal & audience in Studio to complete your brief. The starter slides are fictional examples.\n\n' : '';
+      await Promise.race([failed, message(intro + stopText, true, AbortSignal.any([signal, dialog.signal]))]);
     } finally { dialog.abort(); }
   } finally { await session.close(); }
 }

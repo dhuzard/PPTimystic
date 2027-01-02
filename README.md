@@ -10,11 +10,11 @@ PPTimistic is a local-first Node.js toolkit for building reproducible presentati
 
 *The local studio edits slide objects and enables collaborative review.*
 
-### Open an existing presentation without typing commands
+### Create or reopen a presentation without typing commands
 
-After one-time setup (Node.js 22.13+ on the desktop PATH and `npm ci` in this installation), double-click **Open Studio.cmd** on Windows or **Open Studio.command** on macOS. On a Linux graphical desktop, run **Open Studio.sh** from the file manager (requires Zenity, xdg-open and an executable-file association). Choose the existing `project.yaml` in `projects/<project-name>/`. Your browser opens the same local authenticated Studio as the CLI; no API key or agent is needed. Treat that browser tab as private.
+After one-time setup (Node.js 22.13+ on the desktop PATH and `npm ci` in this installation), double-click **Open Studio.cmd** on Windows or **Open Studio.command** on macOS. On a Linux graphical desktop, run **Open Studio.sh** from the file manager (requires Zenity, xdg-open and an executable-file association). Choose **New presentation** and enter a title, or **Open presentation** and select an existing `projects/<project-name>/project.yaml`. On Windows, choose **Yes** for New or **No** for Open. Your browser opens the same local authenticated Studio as the CLI; no API key or agent is needed. Treat that browser tab as private.
 
-Keep the small launcher dialog open while editing. Save in Studio, then click **Stop Studio** (Windows: **OK**); dismissing the dialog also stops this session. Closing the browser tab alone does not stop it. To resume, launch again and choose the same file. This entry opens existing projects only; it does not create, approve or export a presentation.
+Keep the small launcher dialog open while editing. Save in Studio, then click **Stop Studio** (Windows: **OK**); dismissing the dialog also stops this session. Closing the browser tab alone does not stop it. To resume, launch again and choose the same file. A new project uses the installation’s language and theme defaults and gets its own folder, even if a title is reused. Its starter slides are fictional examples. Start with **Goal & audience**: the brief is a draft, not an approval, and final delivery still requires scientific review and presenter sign-off.
 
 ## Start here — a real presentation
 

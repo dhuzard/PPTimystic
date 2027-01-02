@@ -1,3 +1,4 @@
+import YAML from 'yaml';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -21,6 +22,8 @@ describe.skipIf(process.platform !== 'linux')('desktop launcher', () => {
     await fs.symlink(path.resolve('node_modules'),path.join(root,'node_modules'),'dir');
     await fs.writeFile(path.join(bin,'zenity'),`#!/bin/sh
 case "$1" in
+--list) test -n "$ACTION" || exit 1; printf '%s\\n' "$ACTION";;
+--entry) test -n "$TITLE" || exit 1; printf '%s\\n' "$TITLE";;
 --file-selection) test -n "$PICK" || exit 1; printf '%s\\n' "$PICK";;
 --info) while test ! -f "$STOP"; do sleep .05; done;;
 --error) exit 0;;
@@ -36,7 +39,7 @@ esac\n`,{mode:0o755});
   });
   function launch(pick = manifest, extra: Record<string,string> = {}, install = root) {
     const link = path.join(scratch, crypto.randomUUID()), stop = path.join(scratch, crypto.randomUUID());
-    const child=spawn(path.join(install,'Open Studio.sh'),[],{cwd:os.tmpdir(),env:{...process.env,PATH:bin+path.delimiter+process.env.PATH,PICK:pick,LINK:link,STOP:stop,...extra},stdio:['ignore','pipe','pipe']});
+    const child=spawn(path.join(install,'Open Studio.sh'),[],{cwd:os.tmpdir(),env:{...process.env,PATH:bin+path.delimiter+process.env.PATH,ACTION:'Open presentation',PICK:pick,LINK:link,STOP:stop,...extra},stdio:['ignore','pipe','pipe']});
     children.add(child); let logs='';
     child.stdout.on('data',v=>logs+=v);child.stderr.on('data',v=>logs+=v);
     const done=new Promise<number|null>((resolve,reject)=>{
@@ -82,6 +85,54 @@ esac\n`,{mode:0o755});
     const second=launch(), b=await connect(second);const saved=await (await b.call('/api/state')).json();
     expect(saved.slides[0].scene.objects.find((o:{id:string})=>o.id==='S001:body')).toMatchObject(geometry);
     await fs.writeFile(second.stop,'stop');expect(await second.done).toBe(0);expect(second.logs()).toBe('');
+  });
+  test('New creates a real unapproved draft, reusing a title never overwrites the first one', async()=>{
+    const title = 'Mesure / étalon', dir = path.join(root,'projects','deck-mesure-etalon');
+    const first = launch('',{ACTION:'New presentation',TITLE:title});
+    const a=await connect(first);
+    const config=YAML.parse(await fs.readFile(path.join(dir,'project.yaml'),'utf8'));
+    expect(config).toMatchObject({title,brief_required:true,source_locale:'en-US',output_locales:['en-US','fr-FR']});
+    const brief=path.join(dir,'presentation-brief.yaml');
+    const bytes=await fs.readFile(brief);
+    expect(YAML.parse(bytes.toString()).approval).toBeUndefined();
+    const ready=await (await a.call('/api/readiness')).json();
+    expect(ready.status).toMatchObject({required:true,can_deliver:false});
+    expect(await fs.readdir(path.join(dir,'output'))).toEqual([]);
+    await fs.writeFile(first.stop,'stop'); expect(await first.done).toBe(0);
+    const second=launch('',{ACTION:'New presentation',TITLE:title});
+    await connect(second);
+    expect(YAML.parse(await fs.readFile(path.join(dir+'-2','project.yaml'),'utf8')).title).toBe(title);
+    expect(await fs.readFile(brief)).toEqual(bytes);
+    await fs.writeFile(second.stop,'stop'); expect(await second.done).toBe(0);
+    expect(first.logs()+second.logs()).toBe('');
+  });
+  test('cancel or invalid title changes no project; New refuses a linked projects folder',async()=>{
+    const projects=path.join(root,'projects'), before=await fs.readdir(projects);
+    for(const [action,title,code] of [['','',0],['New presentation','',0],['New presentation','  ',0],['New presentation','x'.repeat(161),1]] as const){
+      const x=launch('',{ACTION:action,TITLE:title});
+      expect(await x.done).toBe(code);
+      expect(await fs.stat(x.link).catch(()=>null)).toBeNull();
+      expect(await fs.readdir(projects)).toEqual(before);
+    }
+    const install=path.join(scratch,'linked-install'), outside=path.join(scratch,'other-projects');
+    await fs.mkdir(path.join(install,'scripts'),{recursive:true}); await fs.mkdir(outside);
+    await fs.symlink(outside,path.join(install,'projects'),'dir');
+    for (const file of ['scripts/launch-studio.mjs','Open Studio.sh']) await fs.copyFile(path.join(root,file),path.join(install,file));
+    await fs.chmod(path.join(install,'Open Studio.sh'),0o755);
+    const x=launch('',{ACTION:'New presentation',TITLE:'Test'},install);
+    expect(await x.done).toBe(1); expect(x.logs()).toContain('ordinary directory');
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+  test('failed browser launch preserves a new draft and tells the creator how to reopen it',async()=>{
+    const failed=launch('',{ACTION:'New presentation',TITLE:'Recovery',FAIL_OPEN:'yes'});
+    expect(await failed.done).toBe(1);
+    expect(failed.logs()).toContain('Choose Open presentation and select projects/deck-recovery/project.yaml');
+    expect(failed.logs()).not.toMatch(/token|https?:/i);
+    const file=path.join(root,'projects/deck-recovery/project.yaml');
+    const before=await fs.readFile(file);
+    const reopened=launch(file); await connect(reopened);
+    await fs.writeFile(reopened.stop,'stop'); expect(await reopened.done).toBe(0);
+    expect(await fs.readFile(file)).toEqual(before);
   });
   test('failed browser dispatch releases the lease without printing an invitation',async()=>{
     const failed=launch(manifest,{FAIL_OPEN:'yes'});expect(await failed.done).toBe(1);
