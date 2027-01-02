@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import * as Y from 'yjs';
 import YAML from 'yaml';
 import { z } from 'zod';
-import { atomicWrite, exists, hash, hashFile, loadProject, safePath, stamp } from '../core/io.js';
+import { atomicWrite, exists, hash, hashFile, loadProjectSnapshot, safePath, stamp } from '../core/io.js';
 import { customObjectSchema, deckSchema, nativeTextRunSchema, slideSchema, visualObjectOverrideSchema, type Slide } from '../core/model.js';
 import { importPptxScene, type PptxEdit, type PptxRun, type PptxScene } from './pptx-native.js';
 import { buildSlideScene, type SceneObject, type SlideScene } from '../core/scene.js';
@@ -23,7 +23,7 @@ export function fail(status: number, message: string): never { throw new Session
 interface StoredHistory extends HistoryEntry { before: Slide; after: Slide; authorized: string[] }
 interface Metadata { version: 1; revision: number; sourceHash: string; sourceAssetsHash?: string; comments: Comment[]; jobs: AgentJob[]; history: StoredHistory[]; authorized: string[] }
 interface TextDocument { doc: Y.Doc; generation: string; value: string }
-type LoadedProject = Awaited<ReturnType<typeof loadProject>>;
+type LoadedProject = Awaited<ReturnType<typeof loadProjectSnapshot>>['project'];
 const MAX_TEXT = 100_000;
 const protectedStatus = (value?: string) => value === 'approved' || value === 'locked';
 const cleanActor = (actor: Actor): Actor => ({ id: actor.id, name: actor.name, role: actor.role });
@@ -63,8 +63,20 @@ export class SessionStore extends EventEmitter {
     this.queue = pending.catch(() => undefined);
     return pending;
   }
+  private async readSources() {
+    // The configuration selects the deck. Retry the pair together, before replacing
+    // any in-memory state or journal. Do not spin indefinitely on an active writer.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const snapshot = await loadProjectSnapshot(this.project);
+      const assetsHash = await this.assetSignature(snapshot.project);
+      if (await hashFile(snapshot.file) === snapshot.sourceHash &&
+          await hashFile(snapshot.configFile) === snapshot.configHash) return { ...snapshot, assetsHash };
+    }
+    return fail(409, 'Project source kept changing while being read. Retry after the external editor has saved.');
+  }
   async initialize() {
-    this.loaded = await loadProject(this.project);
+    const { project, file, sourceHash: current, configHash, assetsHash } = await this.readSources();
+    this.loaded = project;
     const refFile=await safePath(this.loaded.dir,'content/reference-preview.json');
     if(await exists(refFile)) {
       this.referenceHash = await hashFile(refFile);
@@ -72,9 +84,7 @@ export class SessionStore extends EventEmitter {
       if(await hashFile(await safePath(this.loaded.dir,this.reference.source))!==this.reference.sourceSha256) fail(409,'The reference PowerPoint has changed. Recreate its preview before opening this session.');
       if(new Set(this.reference.slides.map(s=>s.id)).size!==this.reference.slides.length || this.reference.slides.some(s=>!this.loaded.deck.slides.some(slide=>slide.id===s.id) || s.shapes?.some((shape,index)=>shape.id!==`${s.id}:ref-${index+1}`))) fail(400,'Reference preview slide or object IDs do not match this project.');
     }
-    this.file = await safePath(this.loaded.dir, this.loaded.config.content);
-    const current = await hashFile(this.file);
-    const assetsHash = await this.assetSignature(this.loaded);
+    this.file = file;
     const state = await safePath(this.loaded.dir, '.session/state.json');
     this.metadata = await exists(state) ? JSON.parse(await fs.readFile(state, 'utf8')) : {
       version: 1, revision: 0, sourceHash: current, sourceAssetsHash: assetsHash, comments: [], jobs: [], history: [], authorized: [],
@@ -90,7 +100,7 @@ export class SessionStore extends EventEmitter {
     this.metadata.sourceHash = current; this.metadata.sourceAssetsHash = assetsHash;
     this.changed.set('*', this.metadata.revision);
     for (const job of this.metadata.jobs) if (job.status === 'running') { job.status = 'failed'; job.error = 'Session restarted during agent execution. Retry explicitly.'; }
-    this.configHash = await hashFile(await safePath(this.loaded.dir, 'project.yaml'));
+    this.configHash = configHash;
     this.themeHash = hash(JSON.stringify(this.loaded.theme));
     await this.persist();
   }
@@ -117,12 +127,8 @@ export class SessionStore extends EventEmitter {
   }
   /** Reload external edits and reject requests based on the old source, including CRDT generations. */
   async refresh(reject = false) {
-    const next = await loadProject(this.project);
-    const file = await safePath(next.dir, next.config.content);
-    const current = await hashFile(file);
-    const configHash = await hashFile(await safePath(next.dir, 'project.yaml'));
+    const { project: next, file, sourceHash: current, configHash, assetsHash } = await this.readSources();
     const themeHash = hash(JSON.stringify(next.theme));
-    const assetsHash = await this.assetSignature(next);
     if (current === this.metadata.sourceHash && assetsHash === this.metadata.sourceAssetsHash && configHash === this.configHash && themeHash === this.themeHash) return false;
     this.loaded = next; this.file = file; this.configHash = configHash; this.themeHash = themeHash;
     this.metadata.sourceHash = current; this.metadata.sourceAssetsHash = assetsHash; this.metadata.revision++; this.metadata.authorized = [];
@@ -422,7 +428,12 @@ export class SessionStore extends EventEmitter {
     if (operations.some(operation => operation.kind === 'native-text')) {
       try { await this.nativeSource(); } catch (error) { await fs.unlink(pending); throw error; }
     }
-    if (await hashFile(this.file) !== this.metadata.sourceHash || await this.assetSignature(this.loaded) !== this.metadata.sourceAssetsHash) { await fs.unlink(pending); await this.refresh(); fail(409, 'Source or retained assets changed during this edit. Nothing was overwritten.'); }
+    if (await hashFile(this.file) !== this.metadata.sourceHash ||
+        await this.assetSignature(this.loaded) !== this.metadata.sourceAssetsHash ||
+        await hashFile(await safePath(this.loaded.dir, 'project.yaml')) !== this.configHash) {
+      await fs.unlink(pending); await this.refresh();
+      fail(409, 'Source or retained assets changed during this edit. Nothing was overwritten.');
+    }
     await atomicWrite(this.file, after);
     this.loaded.deck = deck; this.metadata = nextMetadata; this.invalidate();
     for (const operation of operations) {

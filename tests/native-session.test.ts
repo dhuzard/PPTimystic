@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
 import PptxGenJS from 'pptxgenjs';
 import * as io from '../src/core/io.js';
-import { deckSchema, projectSchema, themeSchema } from '../src/core/model.js';
+import { deckSchema, projectSchema } from '../src/core/model.js';
 import { SessionStore } from '../src/session/store.js';
 import { importPptxScene } from '../src/session/pptx-native.js';
 import { buildProject } from '../src/core/build.js';
@@ -20,11 +19,11 @@ const yamlPath = () => path.join(folder,'content/slides.yaml');
 const inputPath = () => path.join(folder,'inputs/presentation-originale.fr-FR.pptx');
 const writeManifest = () => fs.writeFile(path.join(folder,'content/reference-preview.json'),JSON.stringify(manifest));
 const operation = (text: string, objectId='S001:ref-1', extra: Record<string,unknown>={}) => ({slideId:'S001',locale:'en-US',objectId,expectedRevision:store.metadata.revision,kind:'native-text',value:{runs:[{paragraph:0,run:0,text}]},authorize:[],...extra});
-async function restart() { store.dispose(); store = new SessionStore('native-fixture'); await store.initialize(); }
+async function restart() { store.dispose(); store = new SessionStore(path.basename(folder)); await store.initialize(); }
 async function source() { return YAML.parse(await fs.readFile(yamlPath(),'utf8')); }
 
 beforeEach(async () => {
-  folder = await fs.mkdtemp(path.join(os.tmpdir(),'pptimistic-native-session-'));
+  folder = await fs.mkdtemp(path.join(io.root,'projects','native-session-'));
   for (const relative of ['content','inputs','output/reference']) await fs.mkdir(path.join(folder,relative),{recursive:true});
   const config = projectSchema.parse({version:1,title:'Native fixture',source_locale:'en-US',output_locales:['en-US']});
   await fs.writeFile(path.join(folder,'project.yaml'),YAML.stringify(config));
@@ -45,11 +44,9 @@ beforeEach(async () => {
   manifest = {version:1,source:'inputs/presentation-originale.fr-FR.pptx',sourceSha256:scene.digest,locale:'en-US',slides:scene.slides.map((slide,index) => ({id:`S00${index+1}`,image:'output/reference/original.png',sha256:io.hash(image),shapes:slide.objects.map((object,ordinal) => ({id:`S00${index+1}:ref-${ordinal+1}`,label:object.runs.map(run=>run.text).join(''),kind:'text',x:object.geometry!.x/914400,y:object.geometry!.y/914400,w:object.geometry!.cx/914400,h:object.geometry!.cy/914400}))}))};
   await writeManifest();
   await fs.writeFile(path.join(folder,'content/.block-session-export'),'Native fixture: export blocked');
-  const theme = themeSchema.parse(await io.readYaml(path.resolve('config/themes/editorial-minimal.yaml')));
-  vi.spyOn(io,'loadProject').mockImplementation(async () => ({dir:folder,config,theme,deck:deckSchema.parse(await io.readYaml(yamlPath()))}));
-  store = new SessionStore('native-fixture'); await store.initialize();
+  store = new SessionStore(path.basename(folder)); await store.initialize();
 });
-afterEach(async () => { store?.dispose(); vi.restoreAllMocks(); if (folder) await fs.rm(folder,{recursive:true,force:true}); });
+afterEach(async () => { store?.dispose(); if (folder) await fs.rm(folder,{recursive:true,force:true}); });
 
 test('imports without touching YAML, saves native text with canonical binding, and leaves original and unrelated content intact',async () => {
   const before = await source(), state = await store.snapshot(owner,'en-US');
@@ -67,7 +64,7 @@ test('imports without touching YAML, saves native text with canonical binding, a
   expect(updated.slides[0].reference?.status).toBe('pending');
   expect(updated.exportBlocked).toBe(true);
   await expect(store.export(owner,{locale:'en-US'})).rejects.toThrow('export remains disabled');
-  await expect(buildProject('native-fixture')).rejects.toThrow('Generic build cannot preserve');
+  await expect(buildProject(path.basename(folder))).rejects.toThrow('Generic build cannot preserve');
 });
 
 test('unbound literal labels save only native overrides; comments and optimistic concurrency remain intact',async () => {
