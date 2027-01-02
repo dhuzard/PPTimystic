@@ -1,0 +1,2 @@
+# Keep the canonical fixture byte pins portable.
+*.json text eol=lf

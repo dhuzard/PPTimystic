@@ -19,6 +19,7 @@
     "validate": "tsx src/cli/index.ts validate",
     "claims": "tsx src/cli/index.ts claims",
     "story": "tsx src/cli/index.ts story",
+    "score-review": "node --import tsx src/cli/score-review.ts",
     "review": "tsx src/cli/index.ts review",
     "readiness": "tsx src/cli/index.ts readiness",
     "bundle": "tsx src/cli/index.ts bundle",

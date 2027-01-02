@@ -1,0 +1,40 @@
+{
+  "kind": "review",
+  "version": 1,
+  "agent": {
+    "name": "Fictional example reviewer",
+    "role": "reviewer"
+  },
+  "context_revision": "53fc6f97b1d8731f6494bee349e1f3fd05265e52afd95d8b9c6e007a10d1c002",
+  "findings": [
+    {
+      "category": "scientific-validity",
+      "severity": "major",
+      "basis": "evidence-based-concern",
+      "confidence": "high",
+      "changes_scientific_meaning": true,
+      "slide_ids": [
+        "S1"
+      ],
+      "title": "Causal wording",
+      "observation": "The title infers causation from fictional observational data.",
+      "evidence": {
+        "status": "requires-human-verification"
+      },
+      "inspected": [
+        "source-yaml"
+      ],
+      "rationale": "No randomized design was supplied.",
+      "recommendation": "Distinguish association from causation.",
+      "proposed_change": {
+        "type": "none"
+      }
+    }
+  ],
+  "slide_assessments": [
+    {
+      "slide": "S2",
+      "verdict": "no-change-needed"
+    }
+  ]
+}
