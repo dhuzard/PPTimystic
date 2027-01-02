@@ -170,4 +170,6 @@ All of these contain slide text and may contain confidential material. Keep them
 
 ## Fictional smoke fixture
 
-Run `npx tsx tests/fixtures/review-increment.ts EMPTY_OUTPUT_DIR powerpoint` (or `libreoffice`/`auto`) to retain a fresh demo build, before/after previews and `qa-manifest.json`. It exercises prerequisite prompts, destructive-change rollback, a permitted revision, accepted-asset retention and original snapshots. Findings and creator decisions are explicitly synthetic. This is a deterministic integration check; it does not run agents, score defect detection or establish scientific communication quality. The separate evaluation harness remains deferred.
+Run `npx tsx tests/fixtures/review-increment.ts EMPTY_OUTPUT_DIR powerpoint` (or `libreoffice`/`auto`) to retain a fresh demo build, before/after previews and `qa-manifest.json`. It exercises prerequisite prompts, destructive-change rollback, a permitted revision, accepted-asset retention and original snapshots. Findings and creator decisions are explicitly synthetic. This is a deterministic integration check; it does not run agents, score defect detection or establish scientific communication quality. The full comparison harness remains unfinished; the first structural-scoring slice is linked below.
+
+For a read-only, findings-only benchmark against an evaluator-held answer key, see [Scoring a review](review-score.md). It does not submit findings or modify this workflow.

@@ -1,0 +1,20 @@
+{
+  "protocol": "pptimistic-review-v1",
+  "revision": "53fc6f97b1d8731f6494bee349e1f3fd05265e52afd95d8b9c6e007a10d1c002",
+  "slides": [
+    {
+      "id": "S1",
+      "content": {
+        "title": "The treatment caused recovery",
+        "body": "Fictional observational series; no randomized allocation."
+      }
+    },
+    {
+      "id": "S2",
+      "content": {
+        "title": "Limitations",
+        "body": "Two fictional cages; not an efficacy estimate."
+      }
+    }
+  ]
+}

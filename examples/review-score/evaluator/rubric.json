@@ -1,0 +1,26 @@
+{
+  "kind": "findings-only-rubric",
+  "version": 1,
+  "context_sha256": "e832abfb992d199038abf472c096d6119bb7b247d36cb5d2c3084613c944049e",
+  "context_revision": "53fc6f97b1d8731f6494bee349e1f3fd05265e52afd95d8b9c6e007a10d1c002",
+  "clean_slide_ids": [
+    "S2"
+  ],
+  "defects": [
+    {
+      "id": "D1",
+      "selectors": [
+        {
+          "category": "scientific-validity",
+          "slide_ids": [
+            "S1"
+          ]
+        }
+      ],
+      "acceptable_severities": [
+        "major",
+        "critical"
+      ]
+    }
+  ]
+}
