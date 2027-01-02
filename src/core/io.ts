@@ -41,11 +41,22 @@ export function projectDir(name: string) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(name)) throw new Error('Project name must contain only letters, digits, underscores or hyphens.');
   return within(path.join(root, 'projects'), name);
 }
-export async function loadProject(name: string) {
+async function readProjectSources(name: string) {
   const dir = projectDir(name);
-  const config = projectSchema.parse(await readYaml(await safePath(dir, 'project.yaml')));
-  const deck = deckSchema.parse(await readYaml(await safePath(dir, config.content)));
+  const configFile = await safePath(dir, 'project.yaml');
+  const configBytes = await fs.readFile(configFile);
+  const config = projectSchema.parse(YAML.parse(configBytes.toString('utf8')));
+  const file = await safePath(dir, config.content);
+  const deckBytes = await fs.readFile(file);
+  const deck = deckSchema.parse(YAML.parse(deckBytes.toString('utf8')));
   const theme = themeSchema.parse(await readYaml(within(path.join(root, 'config/themes'), `${config.theme}.yaml`)));
   if (config.font) theme.font = config.font;
-  return { dir, config, deck, theme };
+  return { project: { dir, config, deck, theme }, file, configFile, configBytes, deckBytes };
+}
+export async function loadProject(name: string) { return (await readProjectSources(name)).project; }
+
+/** Session baselines describe the exact bytes parsed, never a later read of either file. */
+export async function loadProjectSnapshot(name: string) {
+  const { project, file, configFile, deckBytes, configBytes } = await readProjectSources(name);
+  return { project, file, configFile, sourceHash: hash(deckBytes), configHash: hash(configBytes) };
 }
